@@ -1,0 +1,59 @@
+name: papermc
+base: ubuntu@24.04
+build-base: ubuntu@24.04
+version: "26.3-graalvm"
+summary: "PaperMC GraalVM"
+description: "Minecraft server PaperMC running on GraalVM"
+platforms:
+  amd64:
+
+run-user: _daemon_
+
+services:
+  papermc:
+    override: replace
+    summary: PaperMC runtime
+    command: >
+      /usr/lib/jvm/graalvm/bin/java 
+      -Dcom.mojang.eula.agree=true 
+      -Xms$(env.JAVA_XMS) -Xmx$(env.JAVA_XMX) 
+      -jar /app/papermc.jar 
+      --nogui
+    working-dir: /app-data
+    startup: enabled
+    kill-delay: 120s
+    environment:
+      JAVA_XMS: 1G
+      JAVA_XMX: 2G
+
+parts:
+  graalvm:
+    plugin: dump
+    source: https://github.com/graalvm/graalvm-ce-builds/releases/download/graal-25.6.5.1/graalvm-community-jdk-25i6-25.0.5.1_linux-x64_bin.tar.gz
+    source-checksum: sha256/d792848db26f1602f0a5cf2cd9279d9a652d32ab450d891ce616c9ca67e359d0
+    organize:
+      bin: usr/lib/jvm/graalvm/bin
+      conf: usr/lib/jvm/graalvm/conf
+      lib: usr/lib/jvm/graalvm/lib
+      legal: usr/lib/jvm/graalvm/legal
+      release: usr/lib/jvm/graalvm/release
+    stage:
+    - usr/lib/jvm/graalvm
+
+  papermc:
+    plugin: nil
+    build-packages: [curl, jq]
+    override-build: |
+      build=$(curl -fsSL https://fill.papermc.io/v3/projects/paper/versions/26.3/builds/273)
+      url=$(echo "$build" | jq -r '.downloads."server:default".url')
+      sum=$(echo "$build" | jq -r '.downloads."server:default".checksums.sha256')
+      mkdir -p $CRAFT_PART_INSTALL/app
+      curl -fsSLo $CRAFT_PART_INSTALL/app/papermc.jar "$url"
+      echo "$sum $CRAFT_PART_INSTALL/app/papermc.jar" | sha256sum -c -
+
+  app-data:
+    plugin: nil
+    override-prime: |
+      craftctl default
+      mkdir -p $CRAFT_PRIME/app-data
+      chown -R 584792:584792 $CRAFT_PRIME/app-data
